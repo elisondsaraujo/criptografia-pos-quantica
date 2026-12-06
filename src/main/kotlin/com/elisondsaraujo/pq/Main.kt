@@ -53,7 +53,7 @@ fun main() {
     val cifradoAdulterado = cifrada.cifrado.copyOf().also { it[0] = (it[0].toInt() xor 0x01).toByte() }
     print("[Atacante] trocou 1 byte do cifrado... ")
     try {
-        Hibrido.decifrar(chaveBob, Hibrido.MensagemCifrada(cifrada.iv, cifradoAdulterado))
+        Hibrido.decifrar(chaveBob, Hibrido.MensagemCifrada(cifrada.iv, cifradoAdulterado), aad)
         println("PROBLEMA: decifrou mesmo adulterado!")
     } catch (e: javax.crypto.AEADBadTagException) {
         println("rejeitado pelo AES-GCM (AEADBadTagException). Nenhum texto adulterado é entregue.")
