@@ -1,12 +1,13 @@
 package com.elisondsaraujo.pq
 
 import org.bouncycastle.crypto.AsymmetricCipherKeyPair
-import org.bouncycastle.pqc.crypto.mldsa.MLDSAKeyGenerationParameters
-import org.bouncycastle.pqc.crypto.mldsa.MLDSAKeyPairGenerator
-import org.bouncycastle.pqc.crypto.mldsa.MLDSAParameters
-import org.bouncycastle.pqc.crypto.mldsa.MLDSAPrivateKeyParameters
-import org.bouncycastle.pqc.crypto.mldsa.MLDSAPublicKeyParameters
-import org.bouncycastle.pqc.crypto.mldsa.MLDSASigner
+import org.bouncycastle.crypto.params.MLDSAKeyGenerationParameters
+import org.bouncycastle.crypto.params.MLDSAParameters
+import org.bouncycastle.crypto.params.MLDSAPrivateKeyParameters
+import org.bouncycastle.crypto.params.MLDSAPublicKeyParameters
+import org.bouncycastle.crypto.params.ParametersWithRandom
+import org.bouncycastle.crypto.generators.MLDSAKeyPairGenerator
+import org.bouncycastle.crypto.signers.MLDSASigner
 import java.security.SecureRandom
 
 /**
@@ -27,19 +28,34 @@ object Assinatura {
         return gerador.generateKeyPair()
     }
 
-    /** Assina a mensagem com a chave privada. Devolve a assinatura (3309 bytes). */
+    /**
+     * Assina a mensagem com a chave privada. Devolve a assinatura (3309 bytes).
+     *
+     * Modo RANDOMIZADO (FIPS 204 admite os dois): a aleatoriedade é passada
+     * explicitamente com [ParametersWithRandom], então cada assinatura da mesma
+     * mensagem é diferente. O modo determinístico (sem aleatoriedade) também é
+     * válido, mas não é o usado aqui.
+     */
     fun assinar(privada: MLDSAPrivateKeyParameters, mensagem: ByteArray): ByteArray {
         val signer = MLDSASigner()
-        signer.init(true, privada)
+        signer.init(true, ParametersWithRandom(privada, SecureRandom()))
         signer.update(mensagem, 0, mensagem.size)
         return signer.generateSignature()
     }
 
-    /** Verifica a assinatura com a chave pública. `false` = mensagem adulterada ou assinatura errada. */
+    /**
+     * Verifica a assinatura com a chave pública. `false` = mensagem adulterada ou
+     * assinatura errada. NUNCA lança exceção por assinatura malformada (truncada,
+     * com tamanho errado, vazia): nesses casos devolve `false`.
+     */
     fun verificar(publica: MLDSAPublicKeyParameters, mensagem: ByteArray, assinatura: ByteArray): Boolean {
-        val signer = MLDSASigner()
-        signer.init(false, publica)
-        signer.update(mensagem, 0, mensagem.size)
-        return signer.verifySignature(assinatura)
+        return try {
+            val signer = MLDSASigner()
+            signer.init(false, publica)
+            signer.update(mensagem, 0, mensagem.size)
+            signer.verifySignature(assinatura)
+        } catch (e: Exception) {
+            false
+        }
     }
 }

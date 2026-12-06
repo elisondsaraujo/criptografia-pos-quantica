@@ -2,7 +2,7 @@
 
 Troca de chaves **híbrida X25519 + ML-KEM-768** com **AES-256-GCM** e assinaturas
 **ML-DSA-65** — os algoritmos pós-quânticos padronizados pelo NIST — em Kotlin,
-usando o [Bouncy Castle](https://www.bouncycastle.org/) 1.81.
+usando o [Bouncy Castle](https://www.bouncycastle.org/) 1.87.
 
 ## O que é criptografia pós-quântica?
 
@@ -25,14 +25,22 @@ A resposta do NIST foi padronizar novos algoritmos, resistentes a ataques cláss
 ## Por que o híbrido?
 
 Em vez de trocar o X25519 pelo ML-KEM de uma vez, o projeto faz os **dois juntos** —
-é o desenho do `X25519MLKEM768` que o Chrome já usa no TLS 1.3:
+uma construção **inspirada no `X25519MLKEM768`** que o Chrome já usa no TLS 1.3
+(RFC 10024), mas **não idêntica a ele** — portanto não interoperável com Chrome/OpenSSL.
+As diferenças: (a) a concatenação aqui é `segredo ML-KEM || segredo X25519`
+(ML-KEM primeiro, como no RFC), mas a derivação e a serialização são próprias;
+(b) a derivação aqui é HKDF-SHA256 standalone com sal aleatório, enquanto o TLS usa
+o key schedule do TLS 1.3 vinculado ao transcript do handshake; (c) a serialização
+aqui é o formato próprio `sal || efêmera || ct` (1152 bytes), enquanto o TLS usa os
+formatos de key_share do RFC 10024:
 
 1. Alice gera uma chave X25519 efêmera e faz o acordo clássico com a pública de Bob.
 2. Alice encapsula um segredo no ML-KEM-768 para a pública de Bob.
-3. Os dois segredos (32 + 32 bytes) são concatenados e passados por **HKDF-SHA256**,
-   que deriva a chave **AES-256-GCM**.
-4. A mensagem é cifrada com AES-256-GCM (IV aleatório de 12 bytes, tag de 128 bits)
-   e o pacote inteiro é assinado com **ML-DSA-65**.
+3. Os dois segredos (32 + 32 bytes) são concatenados (ML-KEM primeiro) e passados por
+   **HKDF-SHA256**, que deriva a chave **AES-256-GCM**.
+4. A mensagem é cifrada com AES-256-GCM (IV aleatório de 12 bytes, tag de 128 bits,
+   com o encapsulamento serializado como AAD) e o pacote inteiro é assinado com
+   **ML-DSA-65** (modo randomizado).
 
 O híbrido protege nos dois mundos: se um dia aparecer uma falha no ML-KEM, o X25519
 continua segurando; se um computador quântico quebrar o X25519, o ML-KEM segura.
@@ -66,8 +74,12 @@ src/test/kotlin/com/elisondsaraujo/pq/
 
 ## Tamanhos (para ter noção do custo da resistência quântica)
 
-- ML-KEM-768: chave pública 1184 bytes, encapsulamento 1088 bytes, segredo 32 bytes.
-- ML-DSA-65: chave pública 1952 bytes, assinatura 3309 bytes.
+Fontes: FIPS 203, Tabela 3 (ML-KEM-768) e FIPS 204, Tabela 2 (ML-DSA-65).
+
+- ML-KEM-768: chave pública 1184 bytes, chave privada 2400 bytes, encapsulamento
+  (ciphertext) 1088 bytes, segredo compartilhado 32 bytes. O encapsulamento
+  serializado deste projeto tem 1152 bytes (sal 32 + X25519 32 + ML-KEM 1088).
+- ML-DSA-65: chave pública 1952 bytes, chave privada 4032 bytes, assinatura 3309 bytes.
 - X25519: chave pública 32 bytes, segredo 32 bytes.
 
 Bem maiores que RSA/ECDSA — esse é o preço da segurança pós-quântica.

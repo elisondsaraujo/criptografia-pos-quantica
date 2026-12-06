@@ -1,7 +1,7 @@
 package com.elisondsaraujo.pq
 
-import org.bouncycastle.pqc.crypto.mldsa.MLDSAPrivateKeyParameters
-import org.bouncycastle.pqc.crypto.mldsa.MLDSAPublicKeyParameters
+import org.bouncycastle.crypto.params.MLDSAPrivateKeyParameters
+import org.bouncycastle.crypto.params.MLDSAPublicKeyParameters
 
 /**
  * Demonstração: Alice envia uma mensagem secreta a Bob com criptografia pós-quântica.
@@ -28,12 +28,15 @@ fun main() {
     println("      chave pública ML-DSA-65: ${publicaAssinaturaAlice.encoded.size} bytes\n")
 
     // --- Alice encapsula, cifra e assina ---
+    // O encapsulamento serializado é usado como AAD: o cifrado fica vinculado a ele,
+    // então trocar o encapsulamento (ou o sal, ou a efêmera) invalida a decifragem.
     val texto = "Olá, Bob! Isso é segredo pós-quântico.".toByteArray(Charsets.UTF_8)
     val (encapsulamento, chaveAlice) = Hibrido.encapsular(publicaBob)
-    val cifrada = Hibrido.cifrar(chaveAlice, texto)
+    val aad = encapsulamento.codificar()
+    val cifrada = Hibrido.cifrar(chaveAlice, texto, aad)
     val pacote = encapsulamento.codificar() + cifrada.iv + cifrada.cifrado
     val assinatura = Assinatura.assinar(privadaAssinaturaAlice, pacote)
-    println("[Alice] encapsulou o segredo para Bob (encapsulamento: ${encapsulamento.codificar().size} bytes)")
+    println("[Alice] encapsulou o segredo para Bob (encapsulamento serializado: ${encapsulamento.codificar().size} bytes (sal 32 + X25519 32 + ML-KEM 1088))")
     println("[Alice] mensagem cifrada com AES-256-GCM (IV: ${cifrada.iv.size} bytes, cifrado: ${cifrada.cifrado.size} bytes)")
     println("[Alice] pacote assinado com ML-DSA-65 (assinatura: ${assinatura.size} bytes)\n")
 
@@ -43,7 +46,7 @@ fun main() {
     println("     chave AES de Alice == chave AES de Bob? ${chaveAlice.encoded.contentEquals(chaveBob.encoded)}")
     val assinaturaOk = Assinatura.verificar(publicaAssinaturaAlice, pacote, assinatura)
     println("[Bob] assinatura válida? $assinaturaOk")
-    val textoBob = Hibrido.decifrar(chaveBob, cifrada).toString(Charsets.UTF_8)
+    val textoBob = Hibrido.decifrar(chaveBob, cifrada, aad).toString(Charsets.UTF_8)
     println("[Bob] mensagem decifrada: \"$textoBob\"\n")
 
     // --- Adulteração: trocar 1 byte do cifrado deve ser rejeitado ---
